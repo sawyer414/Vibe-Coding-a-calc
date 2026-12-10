@@ -1,0 +1,12 @@
+{
+  "name": "Cable Loss Calculator",
+  "short_name": "Cable Loss",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f5f8",
+  "theme_color": "#1e9ad6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

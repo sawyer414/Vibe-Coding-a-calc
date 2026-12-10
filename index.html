@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e9ad6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cable Loss">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Cable Loss Calculator</title>
+<style>
+  :root { --blue:#1e9ad6; --bg:#f2f5f8; --fg:#14202b; --card:#fff; --mut:#5d6b78; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1519; --fg:#eaf0f5; --card:#1a232a; --mut:#93a2af; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--fg);
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { background:var(--blue); color:#fff; padding:16px; font-size:20px; font-weight:600; text-align:center; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  label { display:block; font-size:13px; color:var(--mut); margin:12px 0 4px; }
+  label:first-child { margin-top:0; }
+  input, select { width:100%; font-size:18px; padding:12px; border:1px solid #9aa8b4; border-radius:10px;
+    background:var(--card); color:var(--fg); }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .seg { display:flex; border:1px solid var(--blue); border-radius:10px; overflow:hidden; }
+  .seg button { flex:1; padding:12px; font-size:16px; border:0; background:transparent; color:var(--blue); }
+  .seg button.on { background:var(--blue); color:#fff; }
+  .result { text-align:center; }
+  .result .big { font-size:48px; font-weight:700; color:var(--blue); }
+  .result .formula, .note { font-size:13px; color:var(--mut); }
+  table { width:100%; border-collapse:collapse; font-size:15px; text-align:center; }
+  th { background:var(--blue); color:#fff; padding:8px 4px; }
+  td { padding:7px 4px; border-bottom:1px solid rgba(128,128,128,.3); }
+  tr.hl td { background:rgba(30,154,214,.2); font-weight:600; }
+  td.hc { background:rgba(30,154,214,.35); }
+</style>
+</head>
+<body>
+<header>Cable Loss Calculator</header>
+<main>
+  <div class="card">
+    <label>Cable type</label>
+    <div class="seg" id="series"></div>
+
+    <label for="freq">Frequency (MHz)</label>
+    <input id="freq" type="number" inputmode="decimal" min="5" max="1000" step="any" value="1000">
+
+    <label for="dist">Distance</label>
+    <div class="row">
+      <input id="dist" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+      <div class="seg" id="unit" style="flex:0 0 120px"></div>
+    </div>
+  </div>
+
+  <div class="card result">
+    <div class="note">Total loss</div>
+    <div class="big" id="out">– dB</div>
+    <div class="formula" id="formula">Enter a distance</div>
+  </div>
+
+  <div class="card">
+    <div class="note" style="margin-bottom:8px">Cable loss per 100 feet (dB) at 68° F</div>
+    <table id="tbl"></table>
+    <div class="note" style="margin-top:8px">Loss = (Distance ÷ 100) × Known loss. Frequencies between table rows are linearly interpolated.</div>
+  </div>
+</main>
+
+<script>
+const FREQS = [5,55,150,200,250,300,350,400,450,500,550,600,750,865,1000];
+const DATA = {
+  "Series 59": [0.86,2.05,3.60,3.80,4.10,4.45,4.80,5.10,5.40,5.70,5.95,6.20,6.97,7.52,8.12],
+  "Series 6":  [0.58,1.60,2.85,3.05,3.30,3.55,3.85,4.15,4.40,4.66,4.90,5.10,5.65,6.10,6.55],
+  "Series 11": [0.38,0.96,1.75,1.90,2.05,2.25,2.42,2.60,2.75,2.90,3.04,3.18,3.65,3.98,4.35]
+};
+const FT_PER_M = 3.28084;
+const state = { series:"Series 6", unit:"ft" };
+const $ = id => document.getElementById(id);
+
+function lossPer100(series, f) {
+  const v = DATA[series];
+  if (f <= FREQS[0]) return v[0];
+  if (f >= FREQS[FREQS.length-1]) return v[v.length-1];
+  let i = FREQS.findIndex(x => x >= f);
+  if (FREQS[i] === f) return v[i];
+  const t = (f - FREQS[i-1]) / (FREQS[i] - FREQS[i-1]);
+  return v[i-1] + t * (v[i] - v[i-1]);
+}
+
+function segment(el, opts, key, labels) {
+  el.innerHTML = "";
+  opts.forEach((o, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = labels ? labels[n] : o;
+    b.onclick = () => { state[key] = o; segment(el, opts, key, labels); update(); };
+    if (state[key] === o) b.className = "on";
+    el.appendChild(b);
+  });
+}
+
+function buildTable(f) {
+  const names = Object.keys(DATA);
+  let h = "<tr><th>MHz</th>" + names.map(n => `<th>${n}</th>`).join("") + "</tr>";
+  // highlight the nearest row to the entered frequency
+  let near = -1;
+  if (f > 0) near = FREQS.reduce((b, x, i) => Math.abs(x-f) < Math.abs(FREQS[b]-f) ? i : b, 0);
+  FREQS.forEach((fr, i) => {
+    h += `<tr class="${i === near ? "hl" : ""}"><td>${fr}</td>` +
+      names.map(n => `<td class="${n === state.series ? "hc" : ""}">${DATA[n][i].toFixed(2)}</td>`).join("") + "</tr>";
+  });
+  $("tbl").innerHTML = h;
+}
+
+function update() {
+  const f = parseFloat($("freq").value);
+  const d = parseFloat($("dist").value);
+  buildTable(f);
+  if (!(f > 0) || !(d >= 0)) { $("out").textContent = "– dB"; $("formula").textContent = "Enter frequency and distance"; return; }
+  const feet = state.unit === "m" ? d * FT_PER_M : d;
+  const known = lossPer100(state.series, f);
+  const total = (feet / 100) * known;
+  $("out").textContent = total.toFixed(2) + " dB";
+  $("formula").textContent = `(${feet.toFixed(1)} ft ÷ 100) × ${known.toFixed(2)} dB = ${total.toFixed(2)} dB` +
+    (f < 5 || f > 1000 ? " — frequency outside table range (clamped)" : "");
+}
+
+segment($("series"), Object.keys(DATA), "series");
+segment($("unit"), ["ft","m"], "unit", ["Feet","Meters"]);
+$("freq").addEventListener("input", update);
+$("dist").addEventListener("input", update);
+update();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
