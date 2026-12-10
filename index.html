@@ -62,6 +62,12 @@
     <input id="tap" type="number" inputmode="decimal" step="any" placeholder="e.g. 15">
   </div>
 
+  <div class="card">
+    <div class="note" style="margin-bottom:8px">Splitters in the path (count × loss, dB — loss is editable)</div>
+    <div id="spl"></div>
+    <div class="note" style="margin-top:8px">Typical balanced losses; check your splitter's rating. Total splitter loss: <b id="splTot">0.00 dB</b></div>
+  </div>
+
   <div class="card result">
     <div class="note">Total loss</div>
     <div class="big" id="out">– dB</div>
@@ -84,6 +90,7 @@ const DATA = {
   "Series 6":  [0.58,1.60,2.85,3.05,3.30,3.55,3.85,4.15,4.40,4.66,4.90,5.10,5.65,6.10,6.55],
   "Series 11": [0.38,0.96,1.75,1.90,2.05,2.25,2.42,2.60,2.75,2.90,3.04,3.18,3.65,3.98,4.35]
 };
+const SPLITTERS = [["2-way",3.5],["3-way",5.5],["4-way",7.0],["8-way",10.5]];
 const FT_PER_M = 3.28084;
 const state = { series:"Series 6", unit:"ft" };
 const $ = id => document.getElementById(id);
@@ -123,7 +130,21 @@ function buildTable(f) {
   $("tbl").innerHTML = h;
 }
 
+function buildSplitters() {
+  $("spl").innerHTML = SPLITTERS.map(([n, l], i) =>
+    `<div class="row" style="align-items:center;margin-bottom:8px"><span style="flex:0 0 60px">${n}</span>` +
+    `<input id="sc${i}" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="${n} count">` +
+    `<input id="sl${i}" type="number" inputmode="decimal" step="any" value="${l}" aria-label="${n} loss dB"></div>`).join("");
+  $("spl").addEventListener("input", update);
+}
+function splitterLoss() {
+  return SPLITTERS.reduce((t, _, i) =>
+    t + (Math.max(0, parseInt($("sc"+i).value) || 0)) * (parseFloat($("sl"+i).value) || 0), 0);
+}
+
 function update() {
+  const spl = splitterLoss();
+  $("splTot").textContent = spl.toFixed(2) + " dB";
   const f = parseFloat($("freq").value);
   const d = parseFloat($("dist").value);
   buildTable(f);
@@ -133,13 +154,14 @@ function update() {
   const total = (feet / 100) * known;
   $("out").textContent = total.toFixed(2) + " dB";
   const tap = parseFloat($("tap").value);
-  $("outlet").textContent = isNaN(tap) ? "– dBmV" : (tap - total).toFixed(2) + " dBmV";
+  $("outlet").textContent = isNaN(tap) ? "– dBmV" : (tap - total - spl).toFixed(2) + " dBmV";
   $("formula").textContent = `(${feet.toFixed(1)} ft ÷ 100) × ${known.toFixed(2)} dB = ${total.toFixed(2)} dB` +
     (f < 5 || f > 1000 ? " — frequency outside table range (clamped)" : "");
 }
 
 segment($("series"), Object.keys(DATA), "series");
 segment($("unit"), ["ft","m"], "unit", ["Feet","Meters"]);
+buildSplitters();
 $("freq").addEventListener("input", update);
 $("dist").addEventListener("input", update);
 $("tap").addEventListener("input", update);
