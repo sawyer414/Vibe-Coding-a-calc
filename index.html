@@ -50,7 +50,7 @@
     <div class="seg" id="series"></div>
 
     <label for="freq">Frequency (MHz)</label>
-    <input id="freq" type="number" inputmode="decimal" min="5" max="1000" step="any" value="1000">
+    <input id="freq" type="number" inputmode="decimal" min="5" max="2000" step="any" value="1000">
 
     <label for="dist">Distance</label>
     <div class="row">
@@ -63,13 +63,19 @@
   </div>
 
   <div class="card">
-    <div class="note" style="margin-bottom:8px">Splitters in the path (count × loss, dB — loss is editable)</div>
+    <div class="note" style="margin-bottom:8px">Splitters in the path (count × loss, dB — enter your splitter's loss)</div>
     <div id="spl"></div>
-    <div class="note" style="margin-top:8px">Typical balanced losses; check your splitter's rating. Total splitter loss: <b id="splTot">0.00 dB</b></div>
+    <div class="note" style="margin-top:8px">Gray numbers are typical balanced losses; enter your splitter's rating. Blank = 0 dB. Total splitter loss: <b id="splTot">0.00 dB</b></div>
+  </div>
+
+  <div class="card">
+    <label for="dist2">Distance after splitter (same units and cable)</label>
+    <input id="dist2" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+    <div class="note" style="margin-top:8px">Cable before splitter: <b id="loss1">0.00 dB</b> · Splitters: <b id="loss2">0.00 dB</b> · Cable after splitter: <b id="loss3">0.00 dB</b></div>
   </div>
 
   <div class="card result">
-    <div class="note">Total loss</div>
+    <div class="note">Total loss (cable + splitters + cable after splitter)</div>
     <div class="big" id="out">– dB</div>
     <div class="formula" id="formula">Enter a distance</div>
     <div class="note" style="margin-top:12px">Outlet level</div>
@@ -84,11 +90,11 @@
 </main>
 
 <script>
-const FREQS = [5,55,150,200,250,300,350,400,450,500,550,600,750,865,1000];
+const FREQS = [5,55,150,200,250,300,350,400,450,500,550,600,750,865,1000,1218,1500,1750,2000];
 const DATA = {
-  "Series 59": [0.86,2.05,3.60,3.80,4.10,4.45,4.80,5.10,5.40,5.70,5.95,6.20,6.97,7.52,8.12],
-  "Series 6":  [0.58,1.60,2.85,3.05,3.30,3.55,3.85,4.15,4.40,4.66,4.90,5.10,5.65,6.10,6.55],
-  "Series 11": [0.38,0.96,1.75,1.90,2.05,2.25,2.42,2.60,2.75,2.90,3.04,3.18,3.65,3.98,4.35]
+  "Series 59": [0.86,2.05,3.60,3.80,4.10,4.45,4.80,5.10,5.40,5.70,5.95,6.20,6.97,7.52,8.12,8.95,9.95,10.80,11.60],
+  "Series 6":  [0.58,1.60,2.85,3.05,3.30,3.55,3.85,4.15,4.40,4.66,4.90,5.10,5.65,6.10,6.55,7.25,8.10,8.80,9.40],
+  "Series 11": [0.38,0.96,1.75,1.90,2.05,2.25,2.42,2.60,2.75,2.90,3.04,3.18,3.65,3.98,4.35,4.85,5.45,5.95,6.40]
 };
 const SPLITTERS = [["2-way",3.5],["3-way",5.5],["4-way",7.0],["8-way",10.5]];
 const FT_PER_M = 3.28084;
@@ -134,7 +140,7 @@ function buildSplitters() {
   $("spl").innerHTML = SPLITTERS.map(([n, l], i) =>
     `<div class="row" style="align-items:center;margin-bottom:8px"><span style="flex:0 0 60px">${n}</span>` +
     `<input id="sc${i}" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="${n} count">` +
-    `<input id="sl${i}" type="number" inputmode="decimal" step="any" value="${l}" aria-label="${n} loss dB"></div>`).join("");
+    `<input id="sl${i}" type="number" inputmode="decimal" step="any" placeholder="${l}" aria-label="${n} loss dB"></div>`).join("");
   $("spl").addEventListener("input", update);
 }
 function splitterLoss() {
@@ -152,11 +158,17 @@ function update() {
   const feet = state.unit === "m" ? d * FT_PER_M : d;
   const known = lossPer100(state.series, f);
   const total = (feet / 100) * known;
-  $("out").textContent = total.toFixed(2) + " dB";
+  const d2 = Math.max(0, parseFloat($("dist2").value) || 0);
+  const after = ((state.unit === "m" ? d2 * FT_PER_M : d2) / 100) * known;
+  const all = total + spl + after;
+  $("loss1").textContent = total.toFixed(2) + " dB";
+  $("loss2").textContent = spl.toFixed(2) + " dB";
+  $("loss3").textContent = after.toFixed(2) + " dB";
+  $("out").textContent = all.toFixed(2) + " dB";
   const tap = parseFloat($("tap").value);
-  $("outlet").textContent = isNaN(tap) ? "– dBmV" : (tap - total - spl).toFixed(2) + " dBmV";
+  $("outlet").textContent = isNaN(tap) ? "– dBmV" : (tap - all).toFixed(2) + " dBmV";
   $("formula").textContent = `(${feet.toFixed(1)} ft ÷ 100) × ${known.toFixed(2)} dB = ${total.toFixed(2)} dB` +
-    (f < 5 || f > 1000 ? " — frequency outside table range (clamped)" : "");
+    (f < 5 || f > 2000 ? " — frequency outside table range (clamped)" : "");
 }
 
 segment($("series"), Object.keys(DATA), "series");
@@ -164,6 +176,7 @@ segment($("unit"), ["ft","m"], "unit", ["Feet","Meters"]);
 buildSplitters();
 $("freq").addEventListener("input", update);
 $("dist").addEventListener("input", update);
+$("dist2").addEventListener("input", update);
 $("tap").addEventListener("input", update);
 update();
 
