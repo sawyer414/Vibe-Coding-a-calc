@@ -1,4 +1,4 @@
-const CACHE = "cable-loss-v1";
+const CACHE = "cable-loss-v2";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", e => {

@@ -57,12 +57,17 @@
       <input id="dist" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
       <div class="seg" id="unit" style="flex:0 0 120px"></div>
     </div>
+
+    <label for="tap">Tap level (dBmV) — optional</label>
+    <input id="tap" type="number" inputmode="decimal" step="any" placeholder="e.g. 15">
   </div>
 
   <div class="card result">
     <div class="note">Total loss</div>
     <div class="big" id="out">– dB</div>
     <div class="formula" id="formula">Enter a distance</div>
+    <div class="note" style="margin-top:12px">Outlet level</div>
+    <div class="big" id="outlet">– dBmV</div>
   </div>
 
   <div class="card">
@@ -122,11 +127,13 @@ function update() {
   const f = parseFloat($("freq").value);
   const d = parseFloat($("dist").value);
   buildTable(f);
-  if (!(f > 0) || !(d >= 0)) { $("out").textContent = "– dB"; $("formula").textContent = "Enter frequency and distance"; return; }
+  if (!(f > 0) || !(d >= 0)) { $("out").textContent = "– dB"; $("outlet").textContent = "– dBmV"; $("formula").textContent = "Enter frequency and distance"; return; }
   const feet = state.unit === "m" ? d * FT_PER_M : d;
   const known = lossPer100(state.series, f);
   const total = (feet / 100) * known;
   $("out").textContent = total.toFixed(2) + " dB";
+  const tap = parseFloat($("tap").value);
+  $("outlet").textContent = isNaN(tap) ? "– dBmV" : (tap - total).toFixed(2) + " dBmV";
   $("formula").textContent = `(${feet.toFixed(1)} ft ÷ 100) × ${known.toFixed(2)} dB = ${total.toFixed(2)} dB` +
     (f < 5 || f > 1000 ? " — frequency outside table range (clamped)" : "");
 }
@@ -135,6 +142,7 @@ segment($("series"), Object.keys(DATA), "series");
 segment($("unit"), ["ft","m"], "unit", ["Feet","Meters"]);
 $("freq").addEventListener("input", update);
 $("dist").addEventListener("input", update);
+$("tap").addEventListener("input", update);
 update();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
